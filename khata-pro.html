@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>आवर खाता प्रो</title>
+<style>
+:root{--bg:#f7f9f8;--ink:#17241f;--red:#a3192b;--line:#b9cfc6;--card:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101a16;--ink:#e6efea;--red:#ff8b93;--line:#30483e;--card:#16231e}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:720px;padding:16px;font-family:'Noto Sans Devanagari',system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+h1{color:var(--red);border-bottom:4px double var(--red);padding-bottom:8px;margin-top:0}
+input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:8px;min-width:0}
+button{cursor:pointer}
+.main{background:var(--red);color:var(--bg);border:0}
+.row{display:grid;grid-template-columns:3fr 1fr 1.4fr 1.4fr auto;gap:4px;margin-bottom:6px;align-items:center}
+.amt{grid-column:1/-1;text-align:right;border-bottom:1px solid var(--line)}
+.two{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.two>*{flex:1}
+.total{font-size:1.5rem;font-weight:700;text-align:right;margin:12px 0}
+li{margin-bottom:8px}
+@media print{button,#history,h2{display:none}:root{--bg:#fff;--ink:#000;--card:#fff}}
+</style>
+</head>
+<body>
+<h1>आवर खाता प्रो</h1>
+<div class="two">
+  <input id="customer" placeholder="ग्राहकको नाम" aria-label="ग्राहकको नाम">
+  <input id="date" type="date" aria-label="मिति">
+</div>
+<div class="row"><b>सामान</b><b>परिमाण</b><b>एकाइ</b><b>दर (रू.)</b><span></span></div>
+<div id="rows"></div>
+<button id="add">+ सामान थप्नुहोस्</button>
+<div class="total">कुल जम्मा: <span id="total"></span></div>
+<div class="two">
+  <input id="paid" inputmode="decimal" placeholder="तिरेको रकम" aria-label="तिरेको रकम">
+  <div>बाँकी (उधारो): <b id="due"></b></div>
+</div>
+<div class="two">
+  <button class="main" id="save">बिल सुरक्षित गर्नुहोस्</button>
+  <button id="print">प्रिन्ट</button>
+  <button id="new">नयाँ बिल</button>
+</div>
+<p id="msg" role="status"></p>
+<h2>पुराना बिलहरू</h2>
+<ul id="history"></ul>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'khataPro.bills';
+
+// नेपाली अंक (१२३) लाई पनि हिसाबमा लिने
+const num = s => {
+  const n = parseFloat(String(s).replace(/[०-९]/g, d => '०१२३४५६७८९'.indexOf(d)).replace(/,/g, ''));
+  return n > 0 ? n : 0;
+};
+const money = n => 'रू. ' + n.toLocaleString('en-IN', {maximumFractionDigits: 2});
+
+function addRow(item = ['', '', '', '']) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  ['सामान', 'परिमाण', 'एकाइ', 'दर'].forEach((label, i) => {
+    const input = document.createElement('input');
+    input.value = item[i];
+    input.setAttribute('aria-label', label);
+    if (i === 1 || i === 3) input.inputMode = 'decimal';
+    row.append(input);
+  });
+  const del = document.createElement('button');
+  del.textContent = '×';
+  del.setAttribute('aria-label', 'हटाउनुहोस्');
+  del.onclick = () => { row.remove(); calculate(); };
+  const amt = document.createElement('div');
+  amt.className = 'amt';
+  row.append(del, amt);
+  $('rows').append(row);
+  calculate();
+}
+
+const getItems = () => [...$('rows').children].map(r =>
+  [...r.querySelectorAll('input')].map(i => i.value));
+
+function calculate() {
+  let total = 0;
+  for (const row of $('rows').children) {
+    const inputs = row.querySelectorAll('input');
+    const amount = num(inputs[1].value) * num(inputs[3].value);
+    row.querySelector('.amt').textContent = money(amount);
+    total += amount;
+  }
+  $('total').textContent = money(total);
+  $('due').textContent = money(Math.max(total - num($('paid').value), 0));
+  return total;
+}
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || []; }
+  catch { return []; }
+}
+function store(bills) {
+  try { localStorage.setItem(KEY, JSON.stringify(bills)); return true; }
+  catch { return false; }
+}
+
+let currentId = null;
+
+function showHistory() {
+  $('history').replaceChildren(...load().reverse().map(b => {
+    const li = document.createElement('li');
+    const open = document.createElement('button');
+    open.textContent = `${b.date} | ${b.customer || 'नगद ग्राहक'} | ${money(b.total)} | बाँकी ${money(Math.max(b.total - num(b.paid), 0))}`;
+    open.onclick = () => fill(b);
+    li.append(open);
+    return li;
+  }));
+}
+
+function fill(bill) {
+  currentId = bill.id;
+  $('customer').value = bill.customer;
+  $('date').value = bill.date;
+  $('paid').value = bill.paid;
+  $('rows').replaceChildren();
+  bill.items.forEach(addRow);
+  calculate();
+  $('msg').textContent = '';
+}
+
+const today = () => new Date().toLocaleDateString('en-CA');
+const blank = () => ({id: null, customer: '', date: today(), paid: '', items: [['', '', '', '']]});
+
+$('add').onclick = () => addRow();
+$('rows').oninput = $('paid').oninput = calculate;
+$('print').onclick = () => window.print();
+$('new').onclick = () => fill(blank());
+$('save').onclick = () => {
+  const total = calculate();
+  if (!total) return $('msg').textContent = 'पहिले सामानको परिमाण र दर भर्नुहोस्।';
+  currentId = currentId || Date.now();
+  const bill = {id: currentId, customer: $('customer').value, date: $('date').value,
+                paid: $('paid').value, items: getItems(), total};
+  const ok = store([...load().filter(b => b.id !== currentId), bill]);
+  $('msg').textContent = ok ? 'बिल सुरक्षित भयो।' : 'सुरक्षित गर्न सकिएन। फाइल ब्राउजरमा खोल्नुहोस्।';
+  showHistory();
+};
+
+fill(blank());
+showHistory();
+</script>
+</body>
+</html>
