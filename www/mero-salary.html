@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>मेरो सेलेरी</title>
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#17212b;--line:#c9d1da;--brand:#155e63;--out:#b3261e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#12171d;--card:#1c242d;--ink:#e8edf2;--line:#3a4552;--brand:#1d777d;--out:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans Devanagari",sans-serif}
+header{background:var(--brand);color:#fff;padding:16px}
+h1{margin:0;font-size:1.4rem}h2{margin:0 0 8px;font-size:1.1rem}
+main{max-width:640px;margin:auto;padding:12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:12px}
+input,select,button{font:inherit;width:100%;padding:10px;margin-bottom:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.main{background:var(--brand);color:#fff;border:0;font-weight:700}
+.row{padding:8px 0;border-bottom:1px solid var(--line)}
+.row button{width:auto;margin:0 0 0 8px;padding:0 8px}
+.out{color:var(--out)}
+</style>
+</head>
+<body>
+<header><h1>मेरो सेलेरी</h1><div>मजदुरको हाजिरी र तलब</div></header>
+<main>
+<section>
+  <h2>मजदुर थप्नुहोस्</h2>
+  <input id="wname" placeholder="नाम">
+  <input id="wage" type="number" inputmode="decimal" placeholder="दैनिक ज्याला (रु.)">
+  <button class="main" id="addW">थप्नुहोस्</button>
+</section>
+<section>
+  <h2>हाजिरी र भुक्तानी</h2>
+  <select id="who"></select>
+  <select id="type">
+    <option value="day">हाजिरी (दिन, आधा दिन = 0.5)</option>
+    <option value="ot">ओभरटाइम रकम</option>
+    <option value="paid">पैसा दिएको (तलब / पेश्की)</option>
+  </select>
+  <input id="val" type="number" step="any" inputmode="decimal" placeholder="दिन वा रकम">
+  <input id="date" type="date">
+  <button class="main" id="addE">सेभ गर्नुहोस्</button>
+  <div id="msg" class="out" role="alert"></div>
+</section>
+<section><h2>महिनाको तलब हिसाब</h2><label for="month">महिना र साल छान्नुहोस्</label><input id="month" type="month"><div id="sum"></div></section>
+<section><h2>इतिहास</h2><div id="list"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='meroSalary';
+let db={workers:[],entries:[]};
+try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
+const rs=n=>'रु. '+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+const say=t=>$('msg').textContent=t;
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(db));say('')}
+  catch(e){say('डाटा सेभ भएन। फाइल ब्राउजरमा खोल्नुहोस्।')}
+}
+function row(box,text){const d=document.createElement('div');d.className='row';d.textContent=text;box.append(d);return d}
+function render(){
+  const sel=$('who').value;
+  $('who').textContent='';$('sum').textContent='';$('list').textContent='';
+  db.workers.forEach((w,i)=>{
+    $('who').append(new Option(w.name,i));
+    const m=$('month').value||today().slice(0,7);
+    let days=0,earn=0,paid=0,total=0;
+    db.entries.filter(e=>e.w===i&&e.date.slice(0,7)<=m).forEach(e=>{
+      const got=e.type==='day'?e.val*e.wage:e.type==='ot'?e.val:0;
+      const gave=e.type==='paid'?e.val:0;
+      total+=got-gave;
+      if(e.date.slice(0,7)!==m)return;
+      if(e.type==='day')days+=e.val;
+      earn+=got;paid+=gave;
+    });
+    row($('sum'),w.name+': '+days+' दिन काम, यो महिनाको कमाइ '+rs(earn)+', दिएको '+rs(paid)+'. '+(total>=0?'अघिल्लो बाँकी समेत दिनुपर्ने: '+rs(total):'बढी पेश्की: '+rs(-total)));
+  });
+  if(sel)$('who').value=sel;
+  [...db.entries].sort((a,b)=>b.date.localeCompare(a.date)).forEach(e=>{
+    const v=e.type==='day'?e.val+' दिन हाजिरी':(e.type==='ot'?'ओभरटाइम ':'दिएको ')+rs(e.val);
+    const r=row($('list'),e.date+', '+db.workers[e.w].name+', '+v);
+    const x=document.createElement('button');
+    x.textContent='हटाउनुहोस्';
+    x.onclick=()=>{
+      if(x.textContent!=='पक्का?'){x.textContent='पक्का?';return}
+      db.entries=db.entries.filter(y=>y!==e);save();render();
+    };
+    r.append(x);
+  });
+}
+$('addW').onclick=()=>{
+  const name=$('wname').value.trim(),wage=parseFloat($('wage').value);
+  if(!name||!(wage>0)){say('नाम र ज्याला लेख्नुहोस्।');$('msg').scrollIntoView();return}
+  db.workers.push({name,wage});save();$('wname').value=$('wage').value='';render();
+};
+$('addE').onclick=()=>{
+  const val=parseFloat($('val').value),w=parseInt($('who').value),type=$('type').value;
+  const date=$('date').value||today();
+  if(!(w>=0)){say('पहिले मजदुर थप्नुहोस्।');return}
+  if(!(val>0)){say('सही दिन वा रकम लेख्नुहोस्।');return}
+  if(type==='day'){
+    const had=db.entries.filter(e=>e.w===w&&e.type==='day'&&e.date===date).reduce((s,e)=>s+e.val,0);
+    if(had+val>1){say('एक दिनमा हाजिरी १ भन्दा बढी हुँदैन।');return}
+  }
+  db.entries.push({w,type,val,date,wage:db.workers[w].wage});save();$('val').value='';render();
+};
+$('date').value=today();
+$('month').value=today().slice(0,7);
+$('month').onchange=render;
+render();
+</script>
+</body>
+</html>

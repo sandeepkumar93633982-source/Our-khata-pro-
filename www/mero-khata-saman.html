@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>मेरो खाता: सामान र हिसाब</title>
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#17212b;--line:#c9d1da;--brand:#8c1c2b;--out:#b3261e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#12171d;--card:#1c242d;--ink:#e8edf2;--line:#3a4552;--brand:#a9303f;--out:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans Devanagari",sans-serif}
+header{background:var(--brand);color:#fff;padding:16px}
+h1{margin:0;font-size:1.4rem}h2{margin:0 0 8px;font-size:1.1rem}
+main{max-width:640px;margin:auto;padding:12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:12px}
+input,select,button{font:inherit;width:100%;padding:10px;margin-bottom:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.main{background:var(--brand);color:#fff;border:0;font-weight:700}
+.row{padding:8px 0;border-bottom:1px solid var(--line)}
+.row button{width:auto;margin:0 0 0 8px;padding:0 8px}
+.out{color:var(--out)}
+</style>
+</head>
+<body>
+<header><h1>मेरो खाता</h1><div>सामान खरिद, स्टक र हिसाब</div></header>
+<main>
+<section id="sum"></section>
+<section>
+  <h2>नयाँ विवरण</h2>
+  <select id="type">
+    <option value="buy">सामान किनेको</option>
+    <option value="use">सामान प्रयोग / बिक्री भएको</option>
+    <option value="pay">पसललाई बाँकी पैसा तिरेको</option>
+  </select>
+  <input id="item" placeholder="सामानको नाम" list="items"><datalist id="items"></datalist>
+  <input id="qty" type="number" step="any" inputmode="decimal" placeholder="परिमाण">
+  <select id="unit"><option>केजी</option><option>गोटा</option><option>लिटर</option><option>बोरा</option><option>मिटर</option></select>
+  <input id="rate" type="number" step="any" inputmode="decimal" placeholder="प्रति एकाइ दर (रु.)">
+  <input id="shop" placeholder="पसल / सप्लायरको नाम">
+  <input id="paid" type="number" step="any" inputmode="decimal" placeholder="तिरेको रकम (रु.)">
+  <input id="date" type="date">
+  <button class="main" id="add">सेभ गर्नुहोस्</button>
+  <div id="msg" class="out" role="alert"></div>
+</section>
+<section><h2>स्टक</h2><div id="stock"></div></section>
+<section><h2>तिर्न बाँकी</h2><div id="due"></div></section>
+<section><h2>इतिहास</h2><div id="list"></div></section>
+<button id="exp">Excel (CSV) डाउनलोड गर्नुहोस्</button>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='meroKhataSaman';
+const NAME={buy:'खरिद',use:'प्रयोग/बिक्री',pay:'भुक्तानी'};
+let data=[];
+try{data=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const rs=n=>'रु. '+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+const num=id=>parseFloat($(id).value)||0;
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+function row(box,text){const d=document.createElement('div');d.className='row';d.textContent=text;box.append(d);return d}
+function totals(){
+  const stock={},due={};let bought=0,paid=0;
+  data.forEach(d=>{
+    if(d.type!=='pay'){
+      const k=d.item+' ('+d.unit+')';
+      stock[k]=(stock[k]||0)+(d.type==='buy'?d.qty:-d.qty);
+    }
+    if(d.type==='buy'){bought+=d.qty*d.rate;due[d.shop]=(due[d.shop]||0)+d.qty*d.rate-d.paid}
+    if(d.type==='pay')due[d.shop]=(due[d.shop]||0)-d.paid;
+    paid+=d.paid;
+  });
+  return{stock,due,bought,paid};
+}
+function fill(id,entries){
+  const box=$(id);box.textContent='';
+  entries.forEach(t=>row(box,t));
+  if(!entries.length)box.textContent='केही छैन।';
+}
+function render(){
+  const t=totals();
+  $('sum').textContent='कुल खरिद: '+rs(t.bought)+' | कुल तिरेको: '+rs(t.paid)+' | बाँकी: '+rs(t.bought-t.paid);
+  fill('stock',Object.entries(t.stock).map(([k,v])=>k+': '+Math.round(v*1000)/1000));
+  fill('due',Object.entries(t.due).filter(([,v])=>Math.abs(v)>0.004).map(([k,v])=>(k||'नाम नभएको')+': '+rs(v)));
+  const list=$('list');list.textContent='';
+  [...data].sort((a,b)=>b.date.localeCompare(a.date)).forEach(d=>{
+    const r=row(list,[d.date,NAME[d.type],d.item,d.qty?d.qty+' '+d.unit:'',d.shop,d.paid?'तिरेको '+rs(d.paid):''].filter(Boolean).join(', '));
+    const x=document.createElement('button');
+    x.textContent='हटाउनुहोस्';
+    x.onclick=()=>{
+      if(x.textContent!=='पक्का?'){x.textContent='पक्का?';return}
+      data=data.filter(e=>e!==d);save();render();
+    };
+    r.append(x);
+  });
+  $('items').textContent='';
+  new Set(data.map(d=>d.item).filter(Boolean)).forEach(i=>$('items').append(new Option(i)));
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(data));$('msg').textContent=''}
+  catch(e){$('msg').textContent='डाटा सेभ भएन। फाइल ब्राउजरमा खोल्नुहोस्।'}
+}
+$('type').onchange=()=>{
+  const t=$('type').value;
+  const show={item:t!=='pay',qty:t!=='pay',unit:t!=='pay',rate:t==='buy',shop:t!=='use',paid:t!=='use'};
+  for(const id in show)$(id).hidden=!show[id];
+};
+$('add').onclick=()=>{
+  const type=$('type').value;
+  const d={type,date:$('date').value||today(),
+    item:type==='pay'?'':$('item').value.trim(),
+    qty:type==='pay'?0:num('qty'),
+    unit:type==='pay'?'':$('unit').value,
+    rate:type==='buy'?num('rate'):0,
+    shop:type==='use'?'':$('shop').value.trim(),
+    paid:type==='use'?0:num('paid')};
+  if(type!=='pay'&&(!d.item||d.qty<=0)){$('msg').textContent='सामानको नाम र परिमाण लेख्नुहोस्।';return}
+  if(type==='buy'&&d.rate<=0){$('msg').textContent='दर लेख्नुहोस्।';return}
+  if(type==='pay'&&(!d.shop||d.paid<=0)){$('msg').textContent='पसलको नाम र रकम लेख्नुहोस्।';return}
+  if(d.paid<0){$('msg').textContent='रकम सही लेख्नुहोस्।';return}
+  data.push(d);save();
+  ['item','qty','rate','paid'].forEach(id=>$(id).value='');
+  render();
+};
+$('exp').onclick=()=>{
+  const rows=[['मिति','प्रकार','सामान','परिमाण','एकाइ','दर','पसल','तिरेको'],...data.map(d=>[d.date,NAME[d.type],d.item,d.qty,d.unit,d.rate,d.shop,d.paid])];
+  const csv='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');
+  if(window.parent.Capacitor){navigator.clipboard.writeText(csv).then(()=>alert('CSV कपी भयो। Excel वा Sheets मा पेस्ट गर्नुहोस्।'),()=>alert('कपी हुन सकेन।'));return}
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download='saman-hisab.csv';a.click();
+};
+$('date').value=today();
+render();
+</script>
+</body>
+</html>

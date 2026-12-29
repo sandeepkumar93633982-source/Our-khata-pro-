@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>मेरो खाता</title>
+<link rel="manifest" href="manifest.json">
+<style>
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font-family:sans-serif}
+iframe{flex:1;border:0;width:100%}
+nav{display:flex;background:#222}
+button{flex:1;padding:14px 4px;border:0;background:none;color:#fff;font:inherit}
+button[aria-current="true"]{background:#8c1c2b}
+</style>
+</head>
+<body>
+<iframe id="view" src="mero-khata.html" title="पाना"></iframe>
+<nav>
+<button data-p="mero-khata.html" aria-current="true">खाता</button>
+<button data-p="mero-khata-saman.html">सामान</button>
+<button data-p="mero-salary.html">तलब</button>
+<button data-p="din-rakam.html">दिन/रकम</button>
+</nav>
+<script>
+const all=document.querySelectorAll('button');
+all.forEach(b=>b.onclick=()=>{
+  document.getElementById('view').src=b.dataset.p;
+  all.forEach(x=>x.setAttribute('aria-current',x===b));
+});
+if('serviceWorker' in navigator&&!window.Capacitor)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

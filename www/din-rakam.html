@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>दिन र रकम</title>
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#17212b;--line:#c9d1da;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#12171d;--card:#1c242d;--ink:#e8edf2;--line:#3a4552;color-scheme:dark}}
+body{margin:0;padding:12px;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans Devanagari",sans-serif}
+main{max-width:480px;margin:auto;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px}
+input,select{box-sizing:border-box;display:block;width:100%;font:inherit;padding:10px;margin-bottom:10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+#out{font-size:1.2rem;font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<main>
+<h1>दिन र रकम</h1>
+<label>सुरु मिति<input id="from" type="date"></label>
+<label>अन्तिम मिति<input id="to" type="date"></label>
+<label>रकमको प्रकार<select id="kind"><option value="day">दैनिक</option><option value="month">मासिक</option><option value="year">वार्षिक</option></select></label>
+<label>रकम (रु.)<input id="amt" type="number" min="0" inputmode="decimal"></label>
+<div id="out" aria-live="polite"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function calc(){
+  const a=new Date($('from').value),b=new Date($('to').value),amt=parseFloat($('amt').value)||0,kind=$('kind').value;
+  if(isNaN(a)||isNaN(b)){$('out').textContent='दुवै मिति छान्नुहोस्।';return}
+  if(b<a){$('out').textContent='अन्तिम मिति सुरु मितिभन्दा पछि हुनुपर्छ।';return}
+  if((b-a)/864e5>36600){$('out').textContent='मिति सही छ कि जाँच्नुहोस्।';return}
+  let days=0,total=0;
+  for(const d=new Date(a);d<=b;d.setUTCDate(d.getUTCDate()+1)){
+    const y=d.getUTCFullYear(),m=d.getUTCMonth();
+    days++;
+    total+=kind==='day'?amt:kind==='month'?amt/new Date(Date.UTC(y,m+1,0)).getUTCDate():amt/((Date.UTC(y+1,0,1)-Date.UTC(y,0,1))/864e5);
+  }
+  $('out').textContent='जम्मा दिन: '+days+'\nजम्मा रकम: रु. '+total.toLocaleString('en-IN',{maximumFractionDigits:2});
+}
+['from','to','kind','amt'].forEach(id=>$(id).oninput=calc);
+calc();
+</script>
+</body>
+</html>

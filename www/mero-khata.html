@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>मेरो खाता</title>
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#17212b;--line:#c9d1da;--brand:#8c1c2b;--in:#126b45;--out:#b3261e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#12171d;--card:#1c242d;--ink:#e8edf2;--line:#3a4552;--brand:#a9303f;--in:#5fd09b;--out:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans Devanagari",sans-serif}
+header{background:var(--brand);color:#fff;padding:16px}
+h1{margin:0;font-size:1.5rem}
+main{max-width:640px;margin:auto;padding:12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:12px}
+.sum{display:flex;justify-content:space-between;gap:8px;padding:4px 0}
+.sum b{font-size:1.15rem}
+input,select,button{font:inherit;width:100%;padding:10px;margin-bottom:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+button{cursor:pointer}
+.main{background:var(--brand);color:#fff;border:0;font-weight:700}
+.row{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row button{width:auto;margin:0;padding:2px 10px}
+.in{color:var(--in)}.out{color:var(--out)}
+small{opacity:.75}
+</style>
+</head>
+<body>
+<header><h1>मेरो खाता</h1><div>फ्याक्ट्रीको दैनिक हिसाब</div></header>
+<main>
+<section>
+  <select id="mode" aria-label="अवधि"><option value="month">महिनाको हिसाब</option><option value="year">सालको हिसाब</option><option value="all">सबै हिसाब</option></select>
+  <input id="month" type="month" aria-label="महिना र साल">
+  <input id="year" type="number" placeholder="साल" aria-label="साल" hidden>
+  <div class="sum">आम्दानी <b class="in" id="tIn"></b></div>
+  <div class="sum">खर्च <b class="out" id="tOut"></b></div>
+  <div class="sum">बाँकी <b id="tBal"></b></div>
+  <div class="sum">उठाउनुपर्ने <b class="in" id="tGet"></b></div>
+  <div class="sum">तिर्नुपर्ने <b class="out" id="tPay"></b></div>
+</section>
+<section>
+  <select id="type">
+    <option value="in">आम्दानी (पैसा आयो)</option>
+    <option value="out">खर्च (पैसा गयो)</option>
+    <option value="get">उधारो दिएको (उठाउनुपर्ने)</option>
+    <option value="pay">उधारो लिएको (तिर्नुपर्ने)</option>
+  </select>
+  <select id="cat">
+    <option>सामान बिक्री</option><option>कच्चा पदार्थ</option><option>कामदार ज्याला</option>
+    <option>बिजुली/पानी</option><option>भाडा</option><option>ढुवानी</option><option>मेसिन मर्मत</option><option>अन्य</option>
+  </select>
+  <input id="name" placeholder="व्यक्ति वा सामानको नाम">
+  <input id="amt" type="number" min="0" step="any" inputmode="decimal" placeholder="रकम (रु.)">
+  <input id="date" type="date">
+  <button class="main" id="add">हिसाब थप्नुहोस्</button>
+  <div id="msg" class="out" role="alert"></div>
+</section>
+<section>
+  <input id="q" placeholder="नाम वा शीर्षक खोज्नुहोस्">
+  <div id="list"></div>
+</section>
+<button id="exp">Excel (CSV) फाइल डाउनलोड गर्नुहोस्</button>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='meroKhata';
+const LABEL={in:'आम्दानी',out:'खर्च',get:'उठाउनुपर्ने',pay:'तिर्नुपर्ने'};
+let data=[];
+try{data=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const rs=n=>'रु. '+n.toLocaleString('en-IN');
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(data));$('msg').textContent=''}
+  catch(e){$('msg').textContent='डाटा सेभ भएन। फाइल ब्राउजरमा खोल्नुहोस्।'}
+}
+function render(){
+  const s={in:0,out:0,get:0,pay:0};
+  const mode=$('mode').value;
+  $('month').hidden=mode!=='month';$('year').hidden=mode!=='year';
+  const pre=mode==='month'?$('month').value:mode==='year'?$('year').value:'';
+  const shown=data.filter(d=>d.date.startsWith(pre));
+  shown.forEach(d=>s[d.type]+=d.amt);
+  $('tIn').textContent=rs(s.in);$('tOut').textContent=rs(s.out);$('tBal').textContent=rs(s.in-s.out);
+  $('tGet').textContent=rs(s.get);$('tPay').textContent=rs(s.pay);
+  const q=$('q').value.toLowerCase(),list=$('list');
+  list.textContent='';
+  const rows=shown.filter(d=>(d.name+d.cat).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date));
+  if(!rows.length)list.textContent='कुनै हिसाब छैन।';
+  rows.forEach(d=>{
+    const r=document.createElement('div'),l=document.createElement('div'),b=document.createElement('b'),m=document.createElement('small'),a=document.createElement('div'),x=document.createElement('button');
+    r.className='row';
+    b.textContent=d.name||d.cat;
+    m.textContent=d.date+', '+d.cat+', '+LABEL[d.type];
+    l.append(b,document.createElement('br'),m);
+    a.className=(d.type==='in'||d.type==='get')?'in':'out';
+    a.textContent=rs(d.amt)+' ';
+    x.textContent='×';x.setAttribute('aria-label','हटाउनुहोस्');
+    x.onclick=()=>{
+      if(x.textContent==='×'){x.textContent='हटाउने?';return}
+      data=data.filter(e=>e!==d);save();render();
+    };
+    a.append(x);r.append(l,a);list.append(r);
+  });
+}
+$('add').onclick=()=>{
+  const amt=parseFloat($('amt').value);
+  if(!(amt>0)){$('msg').textContent='सही रकम लेख्नुहोस्।';return}
+  data.push({type:$('type').value,cat:$('cat').value,name:$('name').value.trim(),amt,date:$('date').value||today()});
+  save();$('amt').value=$('name').value='';render();
+};
+$('exp').onclick=()=>{
+  const rows=[['मिति','प्रकार','शीर्षक','नाम','रकम'],...data.map(d=>[d.date,LABEL[d.type],d.cat,d.name,d.amt])];
+  const csv='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');
+  if(window.parent.Capacitor){navigator.clipboard.writeText(csv).then(()=>alert('CSV कपी भयो। Excel वा Sheets मा पेस्ट गर्नुहोस्।'),()=>alert('कपी हुन सकेन।'));return}
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download='mero-khata.csv';a.click();
+};
+$('q').oninput=render;
+$('month').value=today().slice(0,7);$('year').value=today().slice(0,4);
+$('mode').onchange=$('month').onchange=$('year').oninput=render;
+$('date').value=today();
+render();
+</script>
+</body>
+</html>
